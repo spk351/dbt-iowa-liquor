@@ -31,4 +31,11 @@ _To be added._
 _To be added._
 
 ## Data notes
-_Findings from data profiling, to be added._
+Findings from profiling (queries in `iowa_liquor/analyses/profiling/`):
+- **Grain:** one row per invoice line (`invoice_and_item_number`), unique and not null.
+- **Period:** 2012-01-03 to 2026-04-30; published with a lag of about 6 months.
+- **Vendors:** some vendor numbers have multiple names (spelling and rebrands). Planned: use the most recent name (SCD Type 1).
+- **Category format:** `category` is a string stored as both `1011600` and `1011600.0`. Planned: normalise in staging.
+- **Category renumbering:** on 2016-08-29 the state renumbered and consolidated categories. Codes were reused for other products.
+- **Scope decision:** marts will cover sales from **2016-08-29** onward, so categories are comparable over time.
+- Some rows have an empty `category_name`. To be investigated.
