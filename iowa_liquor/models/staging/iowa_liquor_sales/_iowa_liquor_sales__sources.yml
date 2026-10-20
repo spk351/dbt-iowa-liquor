@@ -1,0 +1,8 @@
+version: 2
+
+sources:
+  - name: iowa_liquor_sales
+    database: bigquery-public-data   # GCP project
+    schema: iowa_liquor_sales        # BigQuery dataset
+    tables:
+      - name: sales
