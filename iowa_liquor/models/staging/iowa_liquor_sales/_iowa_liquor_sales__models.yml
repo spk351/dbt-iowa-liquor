@@ -1,0 +1,11 @@
+version: 2
+
+models:
+  - name: stg_iowa_liquor_sales__sales
+    description: One row per invoice line of a wholesale liquor order by an Iowa store.
+    columns:
+      - name: sales_line_id
+        description: Primary key (invoice and item number).
+        data_tests:
+          - unique
+          - not_null
