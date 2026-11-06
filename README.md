@@ -19,7 +19,7 @@ this data to benchmark suppliers within their categories.
 ## Project status
 | Component | Status |
 |---|---|
-| Source + staging model `stg_iowa_liquor_sales__sales` | Done (`dbt build` passing, 2026-11-06 ) |
+| Source + staging model `stg_iowa_liquor_sales__sales` | Done (`dbt build` passing, 2026-11-06) |
 | Staging models | 1 of 3 |
 | Tests | 2 of ≥ 5 (unique, not_null on `sales_line_id`) |
 | Intermediate models, star schema marts | Planned |
