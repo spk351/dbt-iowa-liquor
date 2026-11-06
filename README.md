@@ -19,16 +19,54 @@ this data to benchmark suppliers within their categories.
 ## Project status
 | Component | Status |
 |---|---|
-| Source + staging model | Done |
-| Tests on staging (unique, not_null) | Done |
+| Source + staging model `stg_iowa_liquor_sales__sales` | Done (`dbt build` passing, 2026-11-06 ) |
+| Staging models | 1 of 3 |
+| Tests | 2 of ≥ 5 (unique, not_null on `sales_line_id`) |
 | Intermediate models, star schema marts | Planned |
-| dbt docs, prod target | Planned |
+| dbt docs, CI (GitHub Actions) | Planned |
 
 ## Architecture
 _To be added._
 
 ## How to run locally
-_To be added._
+
+**Prerequisites:** Python 3.12, git, the gcloud CLI, and a Google Cloud project with BigQuery enabled.
+
+1. **Clone the repo**
+   ```bash
+   git clone https://github.com/spk351/dbt-iowa-liquor.git
+   cd dbt-iowa-liquor
+   ```
+2. **Create a virtual environment and install dependencies** (pinned in `requirements.txt`)
+   ```bash
+   python -m venv .venv                 # creates folder `.venv` 
+   .venv\Scripts\Activate.ps1           # activate (Windows PowerShell)
+   pip install -r requirements.txt      # tells pip to install all of the packages in the requirements.txt file
+   ```
+3. **Authenticate with Google Cloud** (this project uses OAuth, no keyfile)
+   ```bash
+   gcloud auth application-default login    # login on your google account > saves a token on your laptop/pc that dbt can access through `method: oauth`
+   ```
+4. **Create your dbt profile** in `~/.dbt/profiles.yml` (outside the repo, it is personal):
+   ```yaml
+   iowa_liquor:                             # must match `profile:` in dbt_project.yml
+     target: dev
+     outputs:
+       dev:
+         type: bigquery
+         method: oauth
+         project: <your-gcp-project>            
+         dataset: dbt_<your-name>           # dbt creates this dataset
+         location: US                       # The data source is in the US, so because BigQuery cannot query across locations so location must be set to US
+         threads: 4
+         maximum_bytes_billed: 5000000000   # This limits the max query capacity to 5GB, preventing running expensive large queries by accident
+   ```
+5. **Run dbt from the project folder**
+   ```bash
+   cd iowa_liquor
+   dbt debug                                    # check connection
+   dbt build -s stg_iowa_liquor_sales__sales    # build and test the staging model
+   ```
 
 ## Data notes
 Findings from profiling (queries in `iowa_liquor/analyses/profiling/`):
