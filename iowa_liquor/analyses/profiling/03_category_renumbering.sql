@@ -137,19 +137,24 @@ GROUP BY category_code, category_name
 ORDER BY category_code, first_seen;
 
 
+
 /* Q6. Which category_names before the cutover have no counterpart after it?
    Result:   51 rows: 50 category names plus one empty (NULL) row.
+             The NULL row is a query artefact (see Caveat), so 50 names
+             really have no counterpart.
              Examples: 13 schnapps flavours (APPLE, PEACH, CINNAMON, ...),
              fruit brandies, vodkas by proof (100 PROOF, LOW PROOF, ...),
              TEQUILA, JAPANESE WHISKY, AMERICAN COCKTAILS.
    Finding:  The renumbering also consolidated fine-grained categories into
              broader ones (many-to-one). An automatic name match cannot
              remap pre-2016 history.
-   Caveat:   The NULL row may be an artefact of this query: NULL never
-             matches in a join, so a NULL name always shows up as
-             "no counterpart". To be investigated separately.
+   Caveat:   The NULL row is an artefact of this query: NULL never matches
+             in a join, so a NULL name always shows up as "no counterpart".
+             Q7 confirms that NULL names also occur after the cutover
+             (15,132 rows), so NULL does have a counterpart.
    Decision: Model from 2016-08-29 onward (scope decision, see README).
 */
+
 WITH pre AS (
   SELECT DISTINCT category_name
   FROM {{ source('iowa_liquor_sales', 'sales') }}
@@ -167,9 +172,29 @@ FROM pre
 LEFT JOIN post USING (category_name)
 WHERE post.category_name IS NULL;
 
-/*
-Q7: 
-
+/* Q7. Which rows have no category, and are name and code missing together?
+   Scope:    date >= '2016-08-29' (mart period).
+   Result:   15,132 of 24,135,177 rows (~0.063%) have no category_name and
+             no category. Revenue: $3,097,773 of $3,810,183,980 (~0.081%).
+             Empty strings: 0.
+   Finding:  1. category_name and category are always missing together:
+                name_null = code_null = both_null = 15,132, so these are the
+                same rows. Why is unknown (assumption: the name is derived
+                from the code in the source system).
+             2. There are no empty strings (empty_name = empty_code = 0), so
+                NULL is the only form of "missing" and IS NULL is sufficient.
+             3. The revenue share (0.081%) is higher than the row share
+                (0.063%): the average line value without category is ~$205,
+                against ~$158 with category (~30% higher). The effect is
+                small, but dropping these rows would lose slightly more
+                revenue than the row count suggests.
+   Decision: - Staging: keep NULL, stay faithful to the source.
+             - Intermediate: recover the category via item_id (assumption:
+               most recent known category per item). Recovery rate: see Q8.
+             - Mart: rows that cannot be recovered get unknown member -1
+               ("Unknown") in dim_category. No rows are dropped.
+             The code is normalised to INT64 in staging, so the placeholder
+             is a number (-1), not a string.
 */
 
 SELECT
@@ -183,3 +208,44 @@ SELECT
   ROUND(SUM(IF(category_name IS NOT NULL AND category IS NOT NULL, sale_dollars, 0)), 0)      AS dollars_with_category
 FROM {{ source('iowa_liquor_sales', 'sales') }}
 WHERE date >= '2016-08-29';
+
+/* Q8. How many rows without a category can be recovered via item_number?
+   Scope:    date >= '2016-08-29' (mart period), for the rows to recover and
+             for the lookup (latest known category per item_number).
+   Result:   12,112 of 15,132 rows (~80%) are recoverable, 3,020 are not.
+   Finding:  1. The lookup must use the same date scope. Without it, 13,272
+                rows would be recoverable: 1,160 more, and those 1,160 would
+                get a code from the pre-2016 numbering.
+             2. Pre-2016 codes cannot be trusted. Codes were reused for other
+                products (1011600 meant corn whiskies before 2016-08-29 and
+                rye whiskies after, see Q2) and fine-grained categories were
+                merged into broader ones (Q6). A category recovered from that
+                period would be wrong, without any error to warn us.
+             3. The 3,020 rows belong to items without a known category on or
+                after 2016-08-29.
+   Decision: - Intermediate: recover the category via the most recent known
+               category per item_number, using only rows with
+               date >= '2016-08-29' (tie-break: invoice_and_item_number).
+             - Rows that still have no category get unknown member -1
+               ("Unknown") in dim_category. The code is INT64, so the
+               placeholder is a number, not a string (see Q7). No rows are
+               dropped.
+*/
+
+WITH latest_category AS (
+-- latest known category per item (rows without a category are ignored)
+    select
+        item_number,
+        category
+    from {{ source('iowa_liquor_sales', 'sales') }}
+    where date >= '2016-08-29' AND category IS NOT NULL
+    qualify ROW_NUMBER() over (partition by item_number order by date DESC, invoice_and_item_number DESC) = 1
+)
+
+SELECT
+  COUNT(*)                          AS rows_without_category,
+  COUNTIF(lc.category IS NOT NULL)                      AS recoverable,
+  COUNTIF(lc.category IS NULL)                      AS not_recoverable
+FROM {{ source('iowa_liquor_sales', 'sales') }} AS s
+LEFT JOIN latest_category AS lc ON s.item_number = lc.item_number
+WHERE s.date >= '2016-08-29' AND s.category IS NULL 
