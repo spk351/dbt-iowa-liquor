@@ -166,3 +166,20 @@ SELECT pre.category_name
 FROM pre
 LEFT JOIN post USING (category_name)
 WHERE post.category_name IS NULL;
+
+/*
+Q7: 
+
+*/
+
+SELECT
+  COUNT(*)                                                                            AS rows_in_scope,
+  COUNTIF(category_name IS NULL)                                                      AS name_null,
+  COUNTIF(category IS NULL)                                                           AS code_null,
+  COUNTIF(category_name IS NULL AND category IS NULL)                                 AS both_null,
+  COUNTIF(category_name = '')                                                         AS empty_name,
+  COUNTIF(category = '')                                                              AS empty_code,
+  ROUND(SUM(IF(category_name IS NULL AND category IS NULL, sale_dollars, 0)), 0)              AS dollars_without_category,
+  ROUND(SUM(IF(category_name IS NOT NULL AND category IS NOT NULL, sale_dollars, 0)), 0)      AS dollars_with_category
+FROM {{ source('iowa_liquor_sales', 'sales') }}
+WHERE date >= '2016-08-29';
