@@ -9,7 +9,7 @@ renamed as (
         store_number                                                as store_id,
         county_number                                               as county_id,
         CAST(REGEXP_REPLACE(category, r'\.0$', '') AS INT64)        as category_id,
-        vendor_number                                               as vendor_id,
+        CAST(REGEXP_REPLACE(vendor_number, r'\.0$', '') AS INT64)   as vendor_id,
         item_number                                                 as item_id,
 
         -- dates
