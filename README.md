@@ -69,11 +69,16 @@ _To be added._
    ```
 
 ## Data notes
-Findings from profiling (queries in `iowa_liquor/analyses/profiling/`):
-- **Grain:** one row per invoice line (`invoice_and_item_number`), unique and not null.
-- **Period:** 2012-01-03 to 2026-04-30; published with a lag of about 6 months.
-- **Vendors:** some vendor numbers have multiple names (spelling and rebrands). Planned: use the most recent name (SCD Type 1).
-- **Category format:** `category` is a string stored as both `1011600` and `1011600.0`. Planned: normalise in staging.
-- **Category renumbering:** on 2016-08-29 the state renumbered and consolidated categories. Codes were reused for other products.
-- **Scope decision:** marts will cover sales from **2016-08-29** onward, so categories are comparable over time.
-- Some rows have an empty `category_name`. To be investigated.
+Findings from profiling (queries in `iowa_liquor/analyses/profiling/`).
+Marts cover sales from **2016-08-29** onward, so categories stay comparable over time.
+
+| Topic | Finding | Decision |
+|---|---|---|
+| Grain | One row per invoice line (`invoice_and_item_number`), unique and not null | Tested in staging (`unique`, `not_null`) |
+| Period | 2012-01-03 to 2026-04-30, published with a lag of about 6 months | None |
+| Category renumbering | On 2016-08-29 the state renumbered and consolidated categories; codes were reused for other products | Marts start at 2016-08-29 |
+| Key format | `category` and `vendor_number` appear as `1011600` and `1011600.0` | Staging casts to INT64 (`category_id`, `vendor_id`); any other notation makes the cast fail at query time |
+| Vendors | 304 vendor names had more than one number, mostly notation (`294` vs `294.0`); after the cast 3 remain (Koenig, Levecke, Royal Wine). 9 rows have no vendor | `dim_vendor` key is `vendor_number`, name is SCD Type 1, no rows dropped. NULL vendor: open |
+| Empty category | 15,132 of 24,135,177 rows in scope (0.063%) have no `category` and no `category_name`; 12,112 (80%) can be recovered via `item_number` | Staging keeps NULL. Intermediate recovers within scope (planned). The rest becomes unknown member `-1` in `dim_category` (planned) |
+| Negative quantities | 10,734 rows (0.03%) have negative `bottles_sold`, `sales_amount_usd` and `volume_sold_liters` together; 10,713 have a `RINV` prefix, probably returns (unverified). Exceptions: 21 `INV` rows negative, 21 `RINV` rows positive (3 exact mirror pairs); 8 of the negative `INV` rows fall between 2024-01-23 and 2024-01-30. Cause unknown | Keep in staging, nothing dropped. Marts: open (net or exclude). Guarded by `assert_bottles_and_sales_same_sign` |
+
