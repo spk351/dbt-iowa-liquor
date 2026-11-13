@@ -9,3 +9,11 @@ models:
         data_tests:
           - unique
           - not_null
+      - name: store_id
+        description: Store identifier (store number)
+        data_tests:
+          - not_null
+      - name: item_id
+        description: Item identifier (item number)
+        data_tests:
+          - not_null
