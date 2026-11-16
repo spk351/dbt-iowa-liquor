@@ -1,0 +1,22 @@
+version: 2
+
+seeds:
+  - name: iowa_counties
+    columns:
+      - name: county_fips_code
+        data_tests:
+          - unique
+          - not_null
+      - name: county_name
+        data_tests:
+          - unique
+          - not_null
+  - name: county_population_in_iowa_by_year
+    columns:
+      - name: county_fips_code
+        data_tests:
+          - not_null
+      - name: geographic_name
+        data_tests:
+          - not_null
+          
