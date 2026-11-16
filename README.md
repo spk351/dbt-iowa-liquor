@@ -20,8 +20,9 @@ this data to benchmark suppliers within their categories.
 | Component | Status |
 |---|---|
 | Source + staging model `stg_iowa_liquor_sales__sales` | Done (`dbt build` passing, 2026-11-06) |
-| Staging models | 1 of 3 |
-| Tests | 2 of ≥ 5 (unique, not_null on `sales_line_id`) |
+| Seeds | 2 (`iowa_counties`, `county_population_in_iowa_by_year`) |
+| Staging models | 3 of 3 (`stg_iowa_liquor_sales__sales`, `stg_iowa_liquor_seeds__county_population`, `stg_iowa_liquor_seeds__counties`) |
+| Tests | 20 (generic and singular) on the staging models and seeds |
 | Intermediate models, star schema marts | Planned |
 | dbt docs, CI (GitHub Actions) | Planned |
 
@@ -81,4 +82,7 @@ Marts cover sales from **2016-08-29** onward, so categories stay comparable over
 | Vendors | 304 vendor names had more than one number, mostly notation (`294` vs `294.0`); after the cast 3 remain (Koenig, Levecke, Royal Wine). 9 rows have no vendor | `dim_vendor` key is `vendor_number`, name is SCD Type 1, no rows dropped. NULL vendor: open |
 | Empty category | 15,132 of 24,135,177 rows in scope (0.063%) have no `category` and no `category_name`; 12,112 (80%) can be recovered via `item_number` | Staging keeps NULL. Intermediate recovers within scope (planned). The rest becomes unknown member `-1` in `dim_category` (planned) |
 | Negative quantities | 10,734 rows (0.03%) have negative `bottles_sold`, `sales_amount_usd` and `volume_sold_liters` together; 10,713 have a `RINV` prefix, probably returns (unverified). Exceptions: 21 `INV` rows negative, 21 `RINV` rows positive (3 exact mirror pairs); 8 of the negative `INV` rows fall between 2024-01-23 and 2024-01-30. Cause unknown | Keep in staging, nothing dropped. Marts: open (net or exclude). Guarded by `assert_bottles_and_sales_same_sign` |
+| County | `county_id` (source `county_number`) is NULL in 9,883,996 rows (about 29%), 9,727,123 of them from 2022 onward; probably the source stopped filling the number (unverified). 9,721,735 of those rows (98%) still have a county name, 162,261 rows (0.48% of all rows) have neither. All names are upper case without spelling variants: 99 Iowa counties plus `EL PASO` (2 rows, Colorado Springs, so outside the state) | Join sales to counties by name (`UPPER`), not by number. Seed `iowa_counties` has 100 rows: 99 Iowa counties plus `EL PASO` (FIPS `08041`, state `CO`). A name that is not in the seed falls back to unknown member `-1` (planned). Nothing dropped |
+| FIPS code | `county_population_in_iowa_by_year` loads the FIPS code as INT64; `iowa_counties` is forced to STRING so `08041` keeps its leading zero | Staging casts the population FIPS to a 5-character STRING so both seeds join |
+| Population | Source: Iowa Data Hub dataset 707 (official county totals, one value per county per year, 1990 to 2024). 3,465 rows (99 counties x 35 years). These are revised estimates, so never sum them over years | Sales years 2016 to 2024 use the population of the same year. 2025 and 2026 use 2024, the latest year available: keep this in mind for analyses of the last two years. One row per county per year is guarded by `assert_county_population_unique_per_county_and_year` |
 
