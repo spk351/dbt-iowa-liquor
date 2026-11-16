@@ -1,0 +1,30 @@
+version: 2
+
+models:
+  - name: stg_iowa_liquor_seeds__county_population
+    description: One row per county per calendar year; 
+                population is the estimate for that year.
+    columns:
+      - name: county_fips_code
+        data_tests:
+          - not_null
+      - name: population_year
+        data_tests:
+          - not_null
+      - name: population
+        data_tests:
+          - not_null
+  - name: stg_iowa_liquor_seeds__counties
+    description: One row per county.
+    columns:
+      - name: county_fips_code
+        data_tests:
+          - not_null
+          - unique
+      - name: county_name
+        data_tests:
+          - not_null
+          - unique
+      - name: state_code
+        data_tests:
+          - not_null
