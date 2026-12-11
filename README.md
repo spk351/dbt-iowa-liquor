@@ -1,5 +1,8 @@
 # Iowa Liquor Sales: dbt Analytics Engineering Project
 
+> **Work in progress.** Sources, seeds, staging models and tests are done.
+> Intermediate models, star schema marts, dbt docs and CI are next.
+
 > **Note:** The client and business case below are fictional. The data is real
 > public data from the State of Iowa (Alcoholic Beverages Division), available
 > in BigQuery as `bigquery-public-data.iowa_liquor_sales.sales`.
@@ -16,6 +19,12 @@ this data to benchmark suppliers within their categories.
 3. What is the state's markup per bottle by category and vendor?
 4. How is a vendor distributed across stores and counties?
 
+## Approach
+- **Profile before modelling.** Every modelling decision is based on a profiling query in `iowa_liquor/analyses/profiling/`. Findings and decisions are listed under [Data notes](#data-notes).
+- **Staging stays faithful to the source.** Staging renames and casts, and drops no rows. Fixes and enrichment belong in intermediate models.
+- **Tests are promises about the data.** A test is only added where the data keeps that promise on every row.
+- **Assumptions are marked as unverified** instead of being left out or written down as fact.
+
 ## Project status
 | Component | Status |
 |---|---|
@@ -27,7 +36,32 @@ this data to benchmark suppliers within their categories.
 | dbt docs, CI (GitHub Actions) | Planned |
 
 ## Architecture
-_To be added._
+```
+BigQuery public dataset + seeds (CSV)
+        │
+        ▼
+staging        views, one model per source entity: rename, cast, no business logic
+        │
+        ▼
+intermediate   planned: recover missing categories, join counties by name, add population by year
+        │
+        ▼
+marts          planned: fct_sales (one row per invoice line), dim_vendor, dim_category, dim_county
+```
+
+```
+dbt-iowa-liquor/
+├── README.md
+├── requirements.txt
+└── iowa_liquor/                      dbt project: run dbt from this folder
+    ├── dbt_project.yml
+    ├── analyses/profiling/           profiling queries behind the Data notes
+    ├── models/staging/
+    │   ├── iowa_liquor_sales/        source definition and sales staging model
+    │   └── iowa_liquor_seeds/        staging models for the seeds
+    ├── seeds/                        counties and county population
+    └── tests/                        singular tests
+```
 
 ## How to run locally
 
@@ -38,17 +72,18 @@ _To be added._
    git clone https://github.com/spk351/dbt-iowa-liquor.git
    cd dbt-iowa-liquor
    ```
-2. **Create a virtual environment and install dependencies** (pinned in `requirements.txt`)
+2. **Create a virtual environment and install the pinned dependencies**
    ```bash
-   python -m venv .venv                 # creates folder `.venv` 
-   .venv\Scripts\Activate.ps1           # activate (Windows PowerShell)
-   pip install -r requirements.txt      # tells pip to install all of the packages in the requirements.txt file
+   python -m venv .venv
+   .venv\Scripts\Activate.ps1           # Windows PowerShell
+   pip install -r requirements.txt
    ```
-3. **Authenticate with Google Cloud** (this project uses OAuth, no keyfile)
+3. **Authenticate with Google Cloud** (OAuth, no keyfile)
    ```bash
-   gcloud auth application-default login    # login on your google account > saves a token on your laptop/pc that dbt can access through `method: oauth`
+   gcloud auth application-default login
    ```
-4. **Create your dbt profile** in `~/.dbt/profiles.yml` (outside the repo, it is personal):
+   This stores a local token that dbt uses through `method: oauth`.
+4. **Create your dbt profile** in `~/.dbt/profiles.yml`. It stays outside the repo because it is personal.
    ```yaml
    iowa_liquor:                             # must match `profile:` in dbt_project.yml
      target: dev
@@ -56,17 +91,17 @@ _To be added._
        dev:
          type: bigquery
          method: oauth
-         project: <your-gcp-project>            
+         project: <your-gcp-project>
          dataset: dbt_<your-name>           # dbt creates this dataset
-         location: US                       # The data source is in the US, so because BigQuery cannot query across locations so location must be set to US
+         location: US                       # the source data is in the US; BigQuery cannot query across locations
          threads: 4
-         maximum_bytes_billed: 5000000000   # This limits the max query capacity to 5GB, preventing running expensive large queries by accident
+         maximum_bytes_billed: 5000000000   # stops any query that would scan more than 5 GB
    ```
 5. **Run dbt from the project folder**
    ```bash
    cd iowa_liquor
-   dbt debug                                    # check connection
-   dbt build -s stg_iowa_liquor_sales__sales    # build and test the staging model
+   dbt debug     # check the connection
+   dbt build     # load the seeds, build the models and run all tests
    ```
 
 ## Data notes
@@ -85,4 +120,3 @@ Marts cover sales from **2016-08-29** onward, so categories stay comparable over
 | County | `county_id` (source `county_number`) is NULL in 9,883,996 rows (about 29%), 9,727,123 of them from 2022 onward; probably the source stopped filling the number (unverified). 9,721,735 of those rows (98%) still have a county name, 162,261 rows (0.48% of all rows) have neither. All names are upper case without spelling variants: 99 Iowa counties plus `EL PASO` (2 rows, Colorado Springs, so outside the state) | Join sales to counties by name (`UPPER`), not by number. Seed `iowa_counties` has 100 rows: 99 Iowa counties plus `EL PASO` (FIPS `08041`, state `CO`). A name that is not in the seed falls back to unknown member `-1` (planned). Nothing dropped |
 | FIPS code | `county_population_in_iowa_by_year` loads the FIPS code as INT64; `iowa_counties` is forced to STRING so `08041` keeps its leading zero | Staging casts the population FIPS to a 5-character STRING so both seeds join |
 | Population | Source: Iowa Data Hub dataset 707 (official county totals, one value per county per year, 1990 to 2024). 3,465 rows (99 counties x 35 years). These are revised estimates, so never sum them over years | Sales years 2016 to 2024 use the population of the same year. 2025 and 2026 use 2024, the latest year available: keep this in mind for analyses of the last two years. One row per county per year is guarded by `assert_county_population_unique_per_county_and_year` |
-
